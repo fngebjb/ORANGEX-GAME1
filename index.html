@@ -1,0 +1,502 @@
+
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ORANGEX MEMORY BATTLE</title>
+
+<style>
+*{box-sizing:border-box}
+
+body{
+ margin:0;
+ padding:15px;
+ background:#101010;
+ color:white;
+ font-family:Tahoma;
+ text-align:center;
+}
+
+h1{color:#ff7900}
+.game{max-width:600px;margin:auto}
+
+.info{
+ display:flex;
+ justify-content:center;
+ gap:8px;
+ flex-wrap:wrap;
+ margin:15px 0;
+}
+
+.info div{
+ background:#242424;
+ border:1px solid #ff7900;
+ border-radius:9px;
+ padding:12px;
+}
+
+select,button{
+ padding:11px;
+ border:0;
+ border-radius:8px;
+ font-size:14px;
+ font-weight:bold;
+}
+
+select{background:#292929;color:white}
+button{background:#ff7900;color:black;cursor:pointer}
+
+.players{
+ display:flex;
+ justify-content:center;
+ gap:12px;
+ margin:15px auto;
+}
+
+.player{
+ padding:12px 20px;
+ background:#252525;
+ border:2px solid #444;
+ border-radius:10px;
+}
+
+.player.active{
+ border-color:#ff7900;
+ color:#ff9b38;
+}
+
+.board{
+ display:grid;
+ grid-template-columns:repeat(4,1fr);
+ gap:9px;
+ margin:20px auto;
+ max-width:440px;
+}
+
+.card{
+ aspect-ratio:1;
+ background:#292929;
+ border:2px solid #ff7900;
+ border-radius:10px;
+ display:flex;
+ align-items:center;
+ justify-content:center;
+ cursor:pointer;
+ position:relative;
+ overflow:hidden;
+ transition:.2s;
+}
+
+.card:active{transform:scale(.94)}
+.card.open{background:#383838}
+
+.card.done{
+ background:#1e4028;
+ border-color:#42d66b;
+ opacity:.7;
+ cursor:default;
+}
+
+.question{
+ font-size:36px;
+ font-weight:bold;
+ color:#ff7900;
+}
+
+.art{
+ display:none;
+ font-size:clamp(28px,7vw,48px);
+ filter:drop-shadow(3px 4px 1px #0008);
+}
+
+.card.open .art,
+.card.done .art{display:block}
+
+.card.open .question,
+.card.done .question{display:none}
+
+#message{
+ color:#ff9b38;
+ min-height:35px;
+ margin:15px;
+}
+
+#restart{margin:12px}
+
+.small{color:#aaa;font-size:12px}
+</style>
+</head>
+
+<body>
+
+<div class="game">
+
+<h1>🟠 ORANGEX</h1>
+<h3>🧱 MEMORY BATTLE</h3>
+
+<div class="info">
+ <div>امتیاز تو: <b id="score">0</b></div>
+ <div>امتیاز ربات: <b id="botScore">0</b></div>
+ <div>زمان: <b id="time">0</b></div>
+</div>
+
+<p>سطح سختی ربات:</p>
+
+<select id="difficulty">
+ <option value="easy">آسان</option>
+ <option value="medium" selected>متوسط</option>
+ <option value="hard">سخت</option>
+</select>
+
+<div class="players">
+ <div class="player active" id="you">🟠 تو</div>
+ <div class="player" id="robot">🤖 ربات</div>
+</div>
+
+<div id="message">دو کارت مشابه پیدا کن!</div>
+
+<div class="board" id="board"></div>
+
+<p class="small">۱۶ کارت | ۸ جفت مشابه</p>
+
+<button id="restart" onclick="startGame()">شروع دوباره</button>
+
+</div>
+
+<script>
+
+const items=[
+ "🟩","💎","🟢","🧨",
+ "⚔️","⛏️","🪓","🧱"
+];
+
+let cards=[];
+let first=null;
+let second=null;
+let lock=false;
+let turn="player";
+let playerScore=0;
+let botScore=0;
+let matched=0;
+let seconds=0;
+let timer=null;
+let botMemory={};
+
+const board=document.getElementById("board");
+
+function startGame(){
+
+ clearInterval(timer);
+
+ first=null;
+ second=null;
+ lock=false;
+ turn="player";
+
+ playerScore=0;
+ botScore=0;
+ matched=0;
+ seconds=0;
+ botMemory={};
+
+ document.getElementById("score").textContent=0;
+ document.getElementById("botScore").textContent=0;
+ document.getElementById("time").textContent=0;
+ document.getElementById("message").textContent=
+ "نوبت تو است! دو کارت مشابه پیدا کن.";
+
+ document.getElementById("you").classList.add("active");
+ document.getElementById("robot").classList.remove("active");
+
+ cards=[];
+
+ items.forEach((item,index)=>{
+  cards.push({value:index,icon:item,open:false,done:false});
+  cards.push({value:index,icon:item,open:false,done:false});
+ });
+
+ cards.sort(()=>Math.random()-.5);
+
+ board.innerHTML="";
+
+ cards.forEach((card,index)=>{
+
+  let el=document.createElement("div");
+  el.className="card";
+
+  el.innerHTML=`
+   <span class="question">?</span>
+   <div class="art">${card.icon}</div>
+  `;
+
+  el.onclick=()=>playerFlip(index);
+
+  board.appendChild(el);
+ });
+
+ timer=setInterval(()=>{
+  seconds++;
+  document.getElementById("time").textContent=seconds+" ثانیه";
+ },1000);
+}
+
+function sleep(ms){
+ return new Promise(resolve=>setTimeout(resolve,ms));
+}
+
+function showCard(index){
+
+ cards[index].open=true;
+ board.children[index].classList.add("open");
+
+ botMemory[index]=cards[index].value;
+}
+
+function hideCard(index){
+
+ cards[index].open=false;
+ board.children[index].classList.remove("open");
+}
+
+function setTurn(who){
+
+ turn=who;
+
+ document.getElementById("you").classList.toggle(
+  "active",who==="player"
+ );
+
+ document.getElementById("robot").classList.toggle(
+  "active",who==="bot"
+ );
+}
+
+async function matchCards(a,b,who){
+
+ cards[a].done=true;
+ cards[b].done=true;
+
+ board.children[a].classList.add("done");
+ board.children[b].classList.add("done");
+
+ delete botMemory[a];
+ delete botMemory[b];
+
+ matched+=2;
+
+ if(who==="player"){
+  playerScore++;
+  document.getElementById("score").textContent=playerScore;
+  document.getElementById("message").textContent=
+  "🟠 آفرین! جفت پیدا کردی.";
+ }else{
+  botScore++;
+  document.getElementById("botScore").textContent=botScore;
+  document.getElementById("message").textContent=
+  "🤖 ربات جفت پیدا کرد!";
+ }
+
+ await sleep(700);
+}
+
+function checkWinner(){
+
+ if(matched!==16)return false;
+
+ clearInterval(timer);
+ lock=true;
+
+ if(playerScore>botScore){
+  document.getElementById("message").textContent=
+  "🏆 تو برنده شدی!";
+ }else if(botScore>playerScore){
+  document.getElementById("message").textContent=
+  "🤖 ربات برنده شد!";
+ }else{
+  document.getElementById("message").textContent=
+  "🤝 بازی مساوی شد!";
+ }
+
+ return true;
+}
+
+async function playerFlip(index){
+
+ if(lock||turn!=="player")return;
+
+ if(cards[index].open||cards[index].done)return;
+
+ lock=true;
+ showCard(index);
+
+ if(first===null){
+  first=index;
+  lock=false;
+  return;
+ }
+
+ second=index;
+
+ await sleep(600);
+
+ if(cards[first].value===cards[second].value){
+
+  await matchCards(first,second,"player");
+
+  first=null;
+  second=null;
+
+  if(checkWinner())return;
+
+  lock=false;
+  document.getElementById("message").textContent=
+  "🟠 جفت پیدا کردی! یک نوبت دیگر بازی کن.";
+  
+ }else{
+
+  document.getElementById("message").textContent=
+  "این دو کارت مشابه نیستند!";
+
+  await sleep(900);
+
+  hideCard(first);
+  hideCard(second);
+
+  first=null;
+  second=null;
+
+  setTurn("bot");
+
+  document.getElementById("message").textContent=
+  "نوبت ربات است 🤖";
+
+  await sleep(900);
+
+  botTurn();
+ }
+}
+
+function chooseBotCard(){
+
+ let available=cards
+  .map((card,index)=>index)
+  .filter(index=>!cards[index].done&&!cards[index].open);
+
+ let difficulty=document.getElementById("difficulty").value;
+
+ let chance=
+  difficulty==="hard"?1:
+  difficulty==="medium"?0.65:0.25;
+
+ let known={};
+
+ available.forEach(index=>{
+
+  let value=botMemory[index];
+
+  if(value!==undefined){
+
+   if(!known[value])known[value]=[];
+
+   known[value].push(index);
+  }
+ });
+
+ let pairs=Object.values(known).filter(group=>group.length>=2);
+
+ if(pairs.length&&Math.random()<chance){
+
+  let pair=pairs[Math.floor(Math.random()*pairs.length)];
+
+  return pair.slice(0,2);
+ }
+
+ let a=available[Math.floor(Math.random()*available.length)];
+
+ let rest=available.filter(i=>i!==a);
+
+ let knownMate=rest.find(i=>botMemory[i]===cards[a].value);
+
+ if(knownMate!==undefined&&Math.random()<chance){
+
+  return [a,knownMate];
+ }
+
+ let b=rest[Math.floor(Math.random()*rest.length)];
+
+ return [a,b];
+}
+
+async function botTurn(){
+
+ if(matched===16)return;
+
+ lock=true;
+ setTurn("bot");
+
+ document.getElementById("message").textContent=
+ "🤖 ربات در حال انتخاب کارت است...";
+
+ await sleep(800);
+
+ let choice=chooseBotCard();
+
+ let a=choice[0];
+ let b=choice[1];
+
+ showCard(a);
+
+ await sleep(700);
+
+ showCard(b);
+
+ await sleep(900);
+
+ if(cards[a].value===cards[b].value){
+
+  await matchCards(a,b,"bot");
+
+  if(checkWinner())return;
+
+  first=null;
+  second=null;
+
+  document.getElementById("message").textContent=
+  "🤖 ربات جفت پیدا کرد! دوباره بازی می‌کند.";
+
+  await sleep(900);
+
+  lock=false;
+  botTurn();
+
+  return;
+
+ }else{
+
+  document.getElementById("message").textContent=
+  "ربات جفت پیدا نکرد!";
+
+  await sleep(1000);
+
+  hideCard(a);
+  hideCard(b);
+
+  first=null;
+  second=null;
+
+  setTurn("player");
+
+  document.getElementById("message").textContent=
+  "🟠 نوبت تو است!";
+
+  lock=false;
+ }
+}
+
+startGame();
+
+</script>
+
+</body>
+</html>
